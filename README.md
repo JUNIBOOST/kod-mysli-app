@@ -11,7 +11,12 @@ node --check app.js
 node --check sw.js
 node test-state.cjs
 node test-runtime.cjs
+node test-purchase.cjs
 ```
+
+The runtime tests cover a cached-version upgrade, immediate worker activation, navigation of existing app windows to the new shell, first-install behavior, and offline asset reads. The service worker only removes this app's old Cache Storage entries; progress and notes remain in `localStorage`.
+
+The purchase link is rendered directly below the hero and opens the configured Gumroad product in a new tab. The purchase regression test checks its Czech label, location, destination, and mobile-width styling.
 
 GitHub Pages deployment is deliberately manual. Before publishing, configure Pages to use GitHub Actions and enable HTTPS enforcement. The workflow requires an explicit `publish: true` dispatch; do not dispatch it until the commercial release gates have been completed.
 
