@@ -1,0 +1,12 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const script=fs.readFileSync(require('node:path').join(__dirname,'app.js'),'utf8');
+const source=script.slice(0,script.indexOf('const $='));
+const ctx=vm.createContext({});
+vm.runInContext(source+'\nthis.api={blank,validate,lessons};',ctx);
+const {blank,validate,lessons}=ctx.api;
+assert.equal(lessons.length,14);
+const state=blank();state.entries[0].status='M';state.entries[0].notes='Test';state.day=13;
+assert.equal(JSON.stringify(validate(JSON.parse(JSON.stringify(state)))),JSON.stringify(state));
+for(const bad of [{},{...state,day:14},{...state,entries:[]},{...state,version:1},{...state,entries:[{status:'INVALID',notes:'bad'},...state.entries.slice(1)]}])assert.throws(()=>validate(bad));
+console.log('PASS: 14 ebook-aligned prompts, state roundtrip, invalid backup rejection.');
