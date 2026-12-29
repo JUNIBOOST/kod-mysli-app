@@ -29,6 +29,7 @@ jobs:
           node --check sw.js
           node test-state.cjs
           node test-runtime.cjs
+          node test-purchase.cjs
 
   deploy:
     if: github.event_name == 'workflow_dispatch' && inputs.publish == true

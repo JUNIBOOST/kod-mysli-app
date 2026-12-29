@@ -106,5 +106,5 @@ $('export').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(st
 $('import').addEventListener('click',()=>$('file').click());$('file').addEventListener('change',async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>1000000)throw Error('Soubor je příliš velký');const restored=validate(JSON.parse(await f.text()));if(confirm('Nahradit aktuální poznámky a postup touto zálohou?')){state=restored;save();render()}}catch(e){$('status').textContent='Záloha není platná. Současná data nebyla změněna.'}finally{$('file').value=''}});
 function connectivity(){$('connection').textContent=navigator.onLine?'Online':'Offline'}window.addEventListener('online',connectivity);window.addEventListener('offline',connectivity);connectivity();
 let promptEvent;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptEvent=e;$('install').hidden=false});$('install').addEventListener('click',async()=>{if(promptEvent){await promptEvent.prompt();promptEvent=null;$('install').hidden=true}});
-if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>$('status').textContent='Offline režim zatím není dostupný.')}
+if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>$('status').textContent='Offline režim zatím není dostupný.')}
 render();

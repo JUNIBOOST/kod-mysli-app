@@ -21,7 +21,7 @@ function makeApp(storage=new Map(),confirmAnswer=true){
   const ids=new Map(),window=new Element('window');
   let exported,registered;
   const document={getElementById(id){if(!ids.has(id))ids.set(id,new Element());return ids.get(id)},createElement(tag){return new Element(tag)}};
-  const globals={document,window,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},navigator:{onLine:true,serviceWorker:{register:async p=>{registered=p}}},confirm:()=>confirmAnswer,Blob,URL:{createObjectURL(b){exported=b;return 'blob:test'},revokeObjectURL(){}},setTimeout:f=>f(),console};
+  const globals={document,window,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},navigator:{onLine:true,serviceWorker:{register:async(...args)=>{registered=args}}},confirm:()=>confirmAnswer,Blob,URL:{createObjectURL(b){exported=b;return 'blob:test'},revokeObjectURL(){}},setTimeout:f=>f(),console};
   const ctx=vm.createContext(globals);
   vm.runInContext(app,ctx);
   const el=id=>document.getElementById(id);
@@ -32,7 +32,8 @@ async function testApp(){
   assert.equal(a.el('days').children.length,14);
   assert.equal(a.el('dayLabel').textContent,'DEN 1 Z 14');
   assert.equal(a.el('prev').disabled,true);
-  assert.equal(a.registered(),'./sw.js');
+  assert.equal(a.registered()[0],'./sw.js');
+  assert.equal(a.registered()[1].updateViaCache,'none');
   const firstRadio=a.el('tasks').children[0].children[0];
   await firstRadio.fire('change');
   a.el('notes').value='Test only: first-day note';
@@ -70,10 +71,12 @@ async function testApp(){
   assert.equal(c.el('next').disabled,true);
   assert.equal(c.el('dayLabel').textContent,'DEN 14 Z 14');
   console.log('PASS: navigation, status/count logic, note persistence, export, valid/invalid/cancelled import and end-day controls (simulated DOM).');
+  return local;
 }
-async function testWorker(){
-  const scope='https://example.test/pwa/',cacheMap=new Map(),handlers={};
-  let offline=false,claimed=false;
+async function testWorker(storage){
+  const scope='https://example.test/pwa/',cacheMap=new Map(),handlers={},navigated=[];
+  let offline=false,claimed=false,skipped=false;
+  const storedBeforeUpgrade=storage.get(key);
   const normalize=r=>new URL(typeof r==='string'?r:r.url,scope).href;
   const caches={
     async open(name){
@@ -83,13 +86,21 @@ async function testWorker(){
     },
     async keys(){return [...cacheMap.keys()]},async delete(k){return cacheMap.delete(k)}
   };
-  cacheMap.set('kod-mysli-demo-v1',new Map());cacheMap.set('unrelated-cache',new Map());
-  const self={location:{origin:new URL(scope).origin},registration:{scope},clients:{async claim(){claimed=true}},addEventListener(k,f){handlers[k]=f}};
+  cacheMap.set('kod-mysli-demo-v5',new Map());cacheMap.set('unrelated-cache',new Map());
+  const oldClient={url:scope+'index.html',async navigate(url){navigated.push(url);return this}};
+  const unrelatedClient={url:'https://example.test/other-app/index.html',async navigate(url){navigated.push(url);return this}};
+  const self={location:{origin:new URL(scope).origin},registration:{scope},async skipWaiting(){skipped=true},clients:{async claim(){claimed=true},async matchAll(){return [oldClient,unrelatedClient]}},addEventListener(k,f){handlers[k]=f}};
   vm.runInContext(worker,vm.createContext({self,caches,URL,fetch:async()=>{if(offline)throw Error('offline');return 'network'}}));
   for(const lifecycle of ['install','activate']){let pending;handlers[lifecycle]({waitUntil(p){pending=p}});await pending}
+  assert.equal(skipped,true);
   assert.equal(claimed,true);
-  assert.equal(cacheMap.has('kod-mysli-demo-v1'),false);
+  assert.equal(cacheMap.has('kod-mysli-demo-v5'),false);
   assert.equal(cacheMap.has('unrelated-cache'),true);
+  assert.deepEqual(navigated,[scope+'index.html']);
+  assert.equal(storage.get(key),storedBeforeUpgrade);
+  const reloaded=makeApp(storage);
+  assert.equal(reloaded.el('notes').value,'Test only: first-day note');
+  assert.equal(reloaded.el('dayLabel').textContent,'DEN 1 Z 14');
   offline=true;
   const request=async(url,mode='same-origin')=>{let response;handlers.fetch({request:{method:'GET',url,mode},respondWith(p){response=p}});return response?await response:undefined};
   assert.match(await request(scope+'index.html','navigate'),/Proč pořád nezačínám/);
@@ -97,6 +108,19 @@ async function testWorker(){
   assert.match(await request(scope+'manifest.webmanifest'),/standalone/);
   assert.match(await request(scope+'icon.svg'),/<svg/);
   assert.equal(await request('https://outside.test/'),undefined);
-  console.log('PASS: precache assets, old-cache cleanup, navigation & asset retrieval offline, same-origin boundary (simulated service worker).');
+  console.log('PASS: upgrade activates immediately, refreshes old clients, preserves unrelated caches, and serves assets offline.');
+
+  const freshHandlers={},freshCacheNames=new Set(),freshNavigations=[];
+  let freshSkipped=false,freshClaimed=false;
+  const freshCaches={async open(name){freshCacheNames.add(name);return {async addAll(){},async match(){}}},async keys(){return [...freshCacheNames]},async delete(name){return freshCacheNames.delete(name)}};
+  const freshClient={url:scope+'index.html',async navigate(url){freshNavigations.push(url);return this}};
+  const freshSelf={location:{origin:new URL(scope).origin},registration:{scope},async skipWaiting(){freshSkipped=true},clients:{async claim(){freshClaimed=true},async matchAll(){return [freshClient]}},addEventListener(k,f){freshHandlers[k]=f}};
+  vm.runInContext(worker,vm.createContext({self:freshSelf,caches:freshCaches,URL,fetch:async()=> 'network'}));
+  for(const lifecycle of ['install','activate']){let pending;freshHandlers[lifecycle]({waitUntil(p){pending=p}});await pending}
+  assert.equal(freshSkipped,true);
+  assert.equal(freshClaimed,true);
+  assert.equal(freshCacheNames.has('kod-mysli-demo-v6'),true);
+  assert.deepEqual(freshNavigations,[]);
+  console.log('PASS: first install does not trigger an unnecessary page reload.');
 }
-(async()=>{await testApp();await testWorker()})().catch(err=>{console.error(err);process.exitCode=1});
+(async()=>{const storage=await testApp();await testWorker(storage)})().catch(err=>{console.error(err);process.exitCode=1});
