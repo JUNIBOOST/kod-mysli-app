@@ -1,0 +1,18 @@
+# Kód mysli application source
+
+This repository contains the static Czech-language PWA source and its tests. It does not contain the ebook or private project documents.
+
+The application stores progress and notes in this browser's `localStorage`. It has no account requirement, analytics, external database, or application API. Its service worker caches same-origin application files for offline use.
+
+Run the checks with Node.js:
+
+```sh
+node --check app.js
+node --check sw.js
+node test-state.cjs
+node test-runtime.cjs
+```
+
+GitHub Pages deployment is deliberately manual. Before publishing, configure Pages to use GitHub Actions and enable HTTPS enforcement. The workflow requires an explicit `publish: true` dispatch; do not dispatch it until the commercial release gates have been completed.
+
+License activation is not included in this source package. Do not treat it as a paid-product release until activation and its customer flow have been implemented and verified.
