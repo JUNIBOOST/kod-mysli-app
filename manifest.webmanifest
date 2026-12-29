@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Kód mysli – Proč pořád nezačínám?",
+  "short_name": "Kód mysli",
+  "lang": "cs",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f5ef",
+  "theme_color": "#19392e",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
