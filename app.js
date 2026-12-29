@@ -89,6 +89,8 @@ const D=lessons.length, key='kod-mysli-proc14-v2', statuses=[['P','Proběhl poku
 const blank=()=>({version:2,day:0,entries:Array.from({length:D},()=>({status:'',notes:''}))});
 function validate(x){if(!x||x.version!==2||!Number.isInteger(x.day)||x.day<0||x.day>=D||!Array.isArray(x.entries)||x.entries.length!==D)throw Error('Neplatný formát');return {version:2,day:x.day,entries:x.entries.map(e=>{if(!e||!statuses.some(s=>s[0]===e.status)||typeof e.notes!=='string'||e.notes.length>10000)throw Error('Neplatné údaje');return {status:e.status,notes:e.notes}})}}
 const $=id=>document.getElementById(id);
+function refreshAccess(){const active=window.KodMysliLicense.isActivated();$('activation').hidden=active;$('app').hidden=!active}
+refreshAccess();
 let state=blank();try{const raw=localStorage.getItem(key);if(raw)state=validate(JSON.parse(raw))}catch(e){$('status').textContent='Uložená data nelze načíst. Zkontroluj zálohu.'}
 function save(){try{localStorage.setItem(key,JSON.stringify(state));$('status').textContent='Uloženo v tomto zařízení.';return true}catch(e){$('status').textContent='Uložení selhalo. Exportuj zálohu, než stránku zavřeš.';return false}}
 function attempted(e){return e.status==='P'||e.status==='M'}
@@ -101,6 +103,7 @@ function render(){
  $('notes').value=e.notes;$('prev').disabled=d===0;$('next').disabled=d===D-1;progress();
 }
 $('notes').addEventListener('input',()=>{state.entries[state.day].notes=$('notes').value;save()});
+$('activation-form').addEventListener('submit',async e=>{e.preventDefault();const button=$('activate'),status=$('activation-status');button.disabled=true;status.removeAttribute('role');status.textContent='Ověřuji licenční klíč…';try{const valid=await window.KodMysliLicense.activate($('license-key').value);if(!valid){status.setAttribute('role','alert');status.textContent='Tento licenční klíč se nepodařilo ověřit. Zkontroluj ho a zkus znovu.';return}$('license-key').value='';status.setAttribute('role','status');status.textContent='';refreshAccess();$('status').textContent='Licence ověřena. Data zůstávají v tomto zařízení.'}catch(error){status.setAttribute('role','alert');status.textContent=error.message||'Ověření se nezdařilo. Zkus to znovu později.'}finally{button.disabled=false}});
 $('prev').addEventListener('click',()=>select(Math.max(0,state.day-1)));$('next').addEventListener('click',()=>select(Math.min(D-1,state.day+1)));
 $('export').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='kod-mysli-14dni-zaloha.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)});
 $('import').addEventListener('click',()=>$('file').click());$('file').addEventListener('change',async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>1000000)throw Error('Soubor je příliš velký');const restored=validate(JSON.parse(await f.text()));if(confirm('Nahradit aktuální poznámky a postup touto zálohou?')){state=restored;save();render()}}catch(e){$('status').textContent='Záloha není platná. Současná data nebyla změněna.'}finally{$('file').value=''}});
