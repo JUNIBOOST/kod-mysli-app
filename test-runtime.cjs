@@ -82,11 +82,11 @@ async function testWorker(storage){
     async open(name){
       if(!cacheMap.has(name))cacheMap.set(name,new Map());
       const m=cacheMap.get(name);
-      return {async addAll(assets){for(const a of assets){const real=path.join(__dirname,a);assert.ok(fs.existsSync(real),`Missing precache asset: ${a}`);m.set(normalize(a),fs.readFileSync(real,'utf8'))}},async match(r){return m.get(normalize(r))}}
+      return {async addAll(assets){for(const a of assets){const real=path.join(__dirname,a.split("?")[0]);assert.ok(fs.existsSync(real),`Missing precache asset: ${a}`);m.set(normalize(a),fs.readFileSync(real,'utf8'))}},async match(r){return m.get(normalize(r))}}
     },
     async keys(){return [...cacheMap.keys()]},async delete(k){return cacheMap.delete(k)}
   };
-  cacheMap.set('kod-mysli-demo-v6',new Map());cacheMap.set('unrelated-cache',new Map());
+  cacheMap.set('kod-mysli-demo-v7',new Map());cacheMap.set('unrelated-cache',new Map());
   const oldClient={url:scope+'index.html',async navigate(url){navigated.push(url);return this}};
   const unrelatedClient={url:'https://example.test/other-app/index.html',async navigate(url){navigated.push(url);return this}};
   const self={location:{origin:new URL(scope).origin},registration:{scope},async skipWaiting(){skipped=true},clients:{async claim(){claimed=true},async matchAll(){return [oldClient,unrelatedClient]}},addEventListener(k,f){handlers[k]=f}};
@@ -94,7 +94,7 @@ async function testWorker(storage){
   for(const lifecycle of ['install','activate']){let pending;handlers[lifecycle]({waitUntil(p){pending=p}});await pending}
   assert.equal(skipped,true);
   assert.equal(claimed,true);
-  assert.equal(cacheMap.has('kod-mysli-demo-v6'),false);
+  assert.equal(cacheMap.has('kod-mysli-demo-v7'),false);
   assert.equal(cacheMap.has('unrelated-cache'),true);
   assert.deepEqual(navigated,[scope+'index.html']);
   assert.equal(storage.get(key),storedBeforeUpgrade);
@@ -104,7 +104,13 @@ async function testWorker(storage){
   offline=true;
   const request=async(url,mode='same-origin')=>{let response;handlers.fetch({request:{method:'GET',url,mode},respondWith(p){response=p}});return response?await response:undefined};
   assert.match(await request(scope+'index.html','navigate'),/Proč pořád nezačínám/);
-  assert.match(await request(scope+'app.js'),/kod-mysli-proc14-v2/);
+  const shell=await request(scope+'?v=4','navigate');
+  const src=shell.match(/<script src="([^"]+)"/)[1];
+  assert.equal(src,'./app.js?v=8');
+  assert.equal(await request(normalize(src)),app);
+  assert.equal(await request(scope+'app.js'),app);
+  assert.equal(cacheMap.get('kod-mysli-demo-v8').has(scope+'app.js'),false);
+  console.log('PASS: offline bio URL and legacy HTML both use the current script.');
   assert.match(await request(scope+'manifest.webmanifest'),/standalone/);
   assert.match(await request(scope+'icon.svg'),/<svg/);
   assert.equal(await request('https://outside.test/'),undefined);
@@ -119,7 +125,7 @@ async function testWorker(storage){
   for(const lifecycle of ['install','activate']){let pending;freshHandlers[lifecycle]({waitUntil(p){pending=p}});await pending}
   assert.equal(freshSkipped,true);
   assert.equal(freshClaimed,true);
-  assert.equal(freshCacheNames.has('kod-mysli-demo-v7'),true);
+  assert.equal(freshCacheNames.has('kod-mysli-demo-v8'),true);
   assert.deepEqual(freshNavigations,[]);
   console.log('PASS: first install does not trigger an unnecessary page reload.');
 }
