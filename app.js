@@ -58,13 +58,13 @@ const lessons=[
     "Opakování nástroje",
     "str. 6–19, 20",
     "Vyber jeden nástroj, který ti dosud pomohl, a použij ho znovu.",
-    "Který nástroj jsem vybral a proč?"
+    "Který nástroj používám znovu a proč?"
   ],
   [
     "Jiné podmínky",
     "str. 20, 23",
     "Vyzkoušej nástroj v jiné běžné situaci a přizpůsob ho okolnostem.",
-    "Co jsem musel/a změnit?"
+    "Co bylo potřeba změnit?"
   ],
   [
     "Opakující se překážka",
@@ -89,8 +89,61 @@ const D=lessons.length, key='kod-mysli-proc14-v2', statuses=[['P','Proběhl poku
 const blank=()=>({version:2,day:0,entries:Array.from({length:D},()=>({status:'',notes:''}))});
 function validate(x){if(!x||x.version!==2||!Number.isInteger(x.day)||x.day<0||x.day>=D||!Array.isArray(x.entries)||x.entries.length!==D)throw Error('Neplatný formát');return {version:2,day:x.day,entries:x.entries.map(e=>{if(!e||!statuses.some(s=>s[0]===e.status)||typeof e.notes!=='string'||e.notes.length>10000)throw Error('Neplatné údaje');return {status:e.status,notes:e.notes}})}}
 const $=id=>document.getElementById(id);
-let state=blank();try{const raw=localStorage.getItem(key);if(raw)state=validate(JSON.parse(raw))}catch(e){$('status').textContent='Uložená data nelze načíst. Zkontroluj zálohu.'}
-function save(){try{localStorage.setItem(key,JSON.stringify(state));$('status').textContent='Uloženo v tomto zařízení.';return true}catch(e){$('status').textContent='Uložení selhalo. Exportuj zálohu, než stránku zavřeš.';return false}}
+let state=blank(), baseline, blocked='', rawDownloaded=false;
+const warn=message=>{
+  blocked=message;
+  $('warning').hidden=false;
+  $('warning').textContent=message;
+  $('status').textContent=message;
+};
+const conflict='Data se změnila v jiné kartě. Ukládání je pozastaveno. Exportuj své změny a pak obnov stránku.';
+const failed='Ukládání není dostupné. Exportuj své změny před zavřením stránky.';
+const corrupt='Uložená data nelze načíst. Zápis je zastaven. Stáhni původní data a potom obnov platnou zálohu.';
+try{
+  baseline=localStorage.getItem(key);
+  if(baseline!==null)state=validate(JSON.parse(baseline));
+}catch(e){
+  if(typeof baseline==='string'){
+    warn(corrupt);
+    $('raw').hidden=false;
+  }else warn(failed);
+}
+window.addEventListener('storage',event=>{
+  if(blocked || (event.key!==key && event.key!==null))return;
+  try{if(localStorage.getItem(key)!==baseline)warn(conflict)}catch(e){warn(failed)}
+});
+function save(recover=false){
+  if(blocked && !(recover && blocked===corrupt && rawDownloaded))return;
+  const snapshot=JSON.stringify(state);
+  function commit(){
+    if(blocked && !(recover && blocked===corrupt && rawDownloaded))return;
+    try{
+      if(localStorage.getItem(key)!==baseline){warn(conflict);return}
+      localStorage.setItem(key,snapshot);
+      baseline=snapshot;
+      blocked='';
+      $('warning').hidden=true;
+      $('raw').hidden=true;
+      $('status').textContent='Uloženo v tomto zařízení.';
+    }catch(e){warn(failed)}
+  }
+  // Serialize the read/compare/write across tabs when Web Locks are available.
+  if(navigator.locks){
+    $('status').textContent='Ukládám…';
+    return navigator.locks.request(key,commit).catch(()=>warn(failed));
+  }
+  commit();
+}
+$('raw').addEventListener('click',()=>{
+  if(typeof baseline!=='string')return;
+  const url=URL.createObjectURL(new Blob([baseline],{type:'text/plain;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='kod-mysli-puvodni-data.txt';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+  rawDownloaded=true;
+});
 function attempted(e){return e.status==='P'||e.status==='M'}
 function progress(){const n=state.entries.filter(e=>e.status!=='').length,p=state.entries.filter(attempted).length;$('progress').value=n;$('progressLabel').textContent=n+' z '+D+' dní se záznamem · '+p+' dní s pokusem';for(const b of $('days').children){const e=state.entries[Number(b.dataset.day)];b.classList.toggle('done',attempted(e));b.classList.toggle('skipped',e.status==='-');b.setAttribute('aria-label','Den '+(Number(b.dataset.day)+1)+': '+lessons[Number(b.dataset.day)][0]+', '+statuses.find(s=>s[0]===e.status)[1])}}
 function select(day){state.day=day;save();render()}
@@ -103,7 +156,7 @@ function render(){
 $('notes').addEventListener('input',()=>{state.entries[state.day].notes=$('notes').value;save()});
 $('prev').addEventListener('click',()=>select(Math.max(0,state.day-1)));$('next').addEventListener('click',()=>select(Math.min(D-1,state.day+1)));
 $('export').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='kod-mysli-14dni-zaloha.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)});
-$('import').addEventListener('click',()=>$('file').click());$('file').addEventListener('change',async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>1000000)throw Error('Soubor je příliš velký');const restored=validate(JSON.parse(await f.text()));if(confirm('Nahradit aktuální poznámky a postup touto zálohou?')){state=restored;save();render()}}catch(e){$('status').textContent='Záloha není platná. Současná data nebyla změněna.'}finally{$('file').value=''}});
+$('import').addEventListener('click',()=>$('file').click());$('file').addEventListener('change',async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>1000000)throw Error('Soubor je příliš velký');const restored=validate(JSON.parse(await f.text()));if(blocked && (blocked!==corrupt || !rawDownloaded)){warn(blocked);return}if(confirm(blocked===corrupt?'Máš uložená původní data? Opravdu je chceš nahradit zálohou?':'Nahradit aktuální poznámky a postup touto zálohou?')){state=restored;await save(true);render()}}catch(e){$('status').textContent='Záloha není platná. Současná data nebyla změněna.'}finally{$('file').value=''}});
 function connectivity(){$('connection').textContent=navigator.onLine?'Online':'Offline'}window.addEventListener('online',connectivity);window.addEventListener('offline',connectivity);connectivity();
 let promptEvent;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptEvent=e;$('install').hidden=false});$('install').addEventListener('click',async()=>{if(promptEvent){await promptEvent.prompt();promptEvent=null;$('install').hidden=true}});
 if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>$('status').textContent='Offline režim zatím není dostupný.')}

@@ -20,4 +20,6 @@ The purchase link is rendered directly below the hero and opens the configured G
 
 GitHub Pages deployment is deliberately manual. Before publishing, configure Pages to use GitHub Actions and enable HTTPS enforcement. The workflow requires an explicit `publish: true` dispatch; do not dispatch it until the commercial release gates have been completed.
 
-License activation is not included in this source package. Do not treat it as a paid-product release until activation and its customer flow have been implemented and verified.
+The app is free, with no activation. The optional Czech PDF costs 179 Kč once.
+
+If storage cannot be read, the app pauses writes. Download the original data before confirming recovery from a valid JSON backup. If another tab changes storage, export any unsaved edits in the stale tab before reloading. Backups contain private notes. Import replaces the entire state. Web Locks serialize writes where supported. Other browsers compare the stored snapshot before writing, which cannot exclude simultaneous writes.

@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='kod-mysli-demo-v6', ASSETS=['./index.html','./app.js','./manifest.webmanifest','./icon.svg'];
+const CACHE='kod-mysli-demo-v7', ASSETS=['./index.html','./app.js','./manifest.webmanifest','./icon.svg'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>{
   const hadPreviousCache=keys.some(k=>k.startsWith('kod-mysli-demo-')&&k!==CACHE);

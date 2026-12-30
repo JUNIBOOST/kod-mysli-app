@@ -86,7 +86,7 @@ async function testWorker(storage){
     },
     async keys(){return [...cacheMap.keys()]},async delete(k){return cacheMap.delete(k)}
   };
-  cacheMap.set('kod-mysli-demo-v5',new Map());cacheMap.set('unrelated-cache',new Map());
+  cacheMap.set('kod-mysli-demo-v6',new Map());cacheMap.set('unrelated-cache',new Map());
   const oldClient={url:scope+'index.html',async navigate(url){navigated.push(url);return this}};
   const unrelatedClient={url:'https://example.test/other-app/index.html',async navigate(url){navigated.push(url);return this}};
   const self={location:{origin:new URL(scope).origin},registration:{scope},async skipWaiting(){skipped=true},clients:{async claim(){claimed=true},async matchAll(){return [oldClient,unrelatedClient]}},addEventListener(k,f){handlers[k]=f}};
@@ -94,7 +94,7 @@ async function testWorker(storage){
   for(const lifecycle of ['install','activate']){let pending;handlers[lifecycle]({waitUntil(p){pending=p}});await pending}
   assert.equal(skipped,true);
   assert.equal(claimed,true);
-  assert.equal(cacheMap.has('kod-mysli-demo-v5'),false);
+  assert.equal(cacheMap.has('kod-mysli-demo-v6'),false);
   assert.equal(cacheMap.has('unrelated-cache'),true);
   assert.deepEqual(navigated,[scope+'index.html']);
   assert.equal(storage.get(key),storedBeforeUpgrade);
@@ -119,8 +119,52 @@ async function testWorker(storage){
   for(const lifecycle of ['install','activate']){let pending;freshHandlers[lifecycle]({waitUntil(p){pending=p}});await pending}
   assert.equal(freshSkipped,true);
   assert.equal(freshClaimed,true);
-  assert.equal(freshCacheNames.has('kod-mysli-demo-v6'),true);
+  assert.equal(freshCacheNames.has('kod-mysli-demo-v7'),true);
   assert.deepEqual(freshNavigations,[]);
   console.log('PASS: first install does not trigger an unnecessary page reload.');
 }
-(async()=>{const storage=await testApp();await testWorker(storage)})().catch(err=>{console.error(err);process.exitCode=1});
+async function testProtection(){
+  for(const raw of ['{broken','', '{"version":2}']){
+    const db=new Map([[key,raw]]),a=makeApp(db);
+    await a.el('next').click();
+    a.el('notes').value='draft';
+    await a.el('notes').fire('input');
+    assert.equal(db.get(key),raw);
+    assert.equal(a.el('warning').hidden,false);
+    const file={size:500,text:async()=>vm.runInContext('JSON.stringify(blank())',a.ctx)};
+    a.el('file').files=[file];await a.el('file').fire('change');
+    assert.equal(db.get(key),raw);
+    await a.el('raw').click();
+    assert.equal(await a.exported().text(),raw);
+    a.el('file').files=[file];await a.el('file').fire('change');
+    assert.equal(JSON.parse(db.get(key)).version,2);
+  }
+  const db=new Map(),a=makeApp(db),b=makeApp(db),c=makeApp(db);
+  a.el('notes').value='first';
+  await a.el('notes').fire('input');
+  const first=db.get(key);
+  await c.ctx.window.fire('storage',{key});
+  assert.equal(c.el('warning').hidden,false);
+  await b.el('next').click();
+  b.el('notes').value='second';
+  await b.el('notes').fire('input');
+  assert.equal(db.get(key),first);
+  await b.el('export').click();
+  assert.equal(JSON.parse(await b.exported().text()).entries[1].notes,'second');
+  const pending=[];
+  for(const client of [a,makeApp(db)]){
+    client.ctx.navigator.locks={request:async(k,fn)=>{assert.equal(k,key);pending.push(fn)}};
+    await client.el('next').click();
+  }
+  pending[0]();
+  const after=db.get(key);
+  assert.notEqual(after,first);
+  db.delete(key);
+  pending[1]();
+  assert.equal(db.has(key),false);
+  const unreadable=makeApp({get(){throw Error()},set(){throw Error()}});
+  await unreadable.el('next').click();
+  assert.equal(unreadable.el('warning').hidden,false);
+  console.log('PASS: corrupt storage, raw download, recovery, stale tabs, storage event, queued writes and unavailable storage.');
+}
+(async()=>{await testProtection();const storage=await testApp();await testWorker(storage)})().catch(err=>{console.error(err);process.exitCode=1});
